@@ -446,15 +446,18 @@
    ((x y precision)
     ;; (positive? (computable-< x y)) means that you're sure that x < y
     ;; (negative? (computable-< x y)) means that you're sure that y < x
-    ;; (zero? (computable-< x y)) means that you don't know, to precision bits
-    (if (eq? x y)
-        0
+    ;; (zero? (computable-< x y)) means that the two lambdas are eq?
+    ;; (computable-< x y) => #f means that you don't know, to precision bits
+    (or (and (eq? x y) 0)
         (let ((y-x (computable-- y x)))
           (let loop ((p 0))
             (let ((y-x_p (y-x p)))
-              (cond ((negative? y-x_p) -1)
-                    ((positive? y-x_p) +1)
-                    ((< precision p)    0)
-                    (else
-                     (loop (min (+ precision 1)
-                                (+ (* 2 p) 1))))))))))))
+              (or (and (negative? y-x_p) -1)
+                  (and (positive? y-x_p) +1)
+                  (and (<= p precision)
+                       ;; try with greater precision
+                       (loop (min (+ precision 1)
+                                  (+ (* 2 p) 1))))))))))))
+
+(define (positive-number? x)
+  (and (number? x) (positive? x)))

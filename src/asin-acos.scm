@@ -42,7 +42,7 @@
 
       (define (asin1 x)
         ;; x is not too negative
-        (if (positive? (computable-< computable-half x 10))
+        (if (positive-number? (computable-< computable-half x 10))
             ;; x is > 1/2
             (computable--
              computable-pi/2
@@ -95,7 +95,7 @@
 
         |#
 
-        (if (positive? (computable-< computable-.3 x))
+        (if (positive-number? (computable-< computable-.3 x 10))
             (let* ((g-numerator
                     (computable-* (computable-- x computable-half)
                                   (computable-+ x computable-half)))
@@ -117,7 +117,7 @@
             computable-zero
             (computable-asin-reduced-arg x)))
 
-      (if (positive? (computable-< x computable-zero 10))
+      (if (positive-number? (computable-< x computable-zero 10))
           ;; we don't need much precision here because the power series works
           ;; for negative x near zero
           (computable-negate (asin1 (computable-negate x)))

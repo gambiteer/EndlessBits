@@ -64,7 +64,7 @@
     (lambda (x)
       (cond ((eq? x computable-zero)
              computable-zero)
-            ((positive? (computable-< (computable-abs x) computable-one 10))
+            ((positive-number? (computable-< (computable-abs x) computable-one 10))
              (computable-sinh-reduced-arg x))
             (else
              (computable-/-by-integer
@@ -77,7 +77,7 @@
     (lambda (x)
       (cond ((eq? x computable-zero)
              computable-one)
-            ((positive? (computable-< (computable-abs x) computable-one 10))
+            ((positive-number? (computable-< (computable-abs x) computable-one 10))
              (computable-cosh-reduced-arg x))
             (else
              (computable-/-by-integer
@@ -88,10 +88,10 @@
 (define computable-tanh
   (table-memoize
     (lambda (x)
-      (cond ((positive? (computable-< (computable-abs x) computable-one 10))
+      (cond ((positive-number? (computable-< (computable-abs x) computable-one 10))
              (computable-/ (computable-sinh x)
                            (computable-cosh x)))
-            ((positive? (computable-< x computable-zero 10))
+            ((positive-number? (computable-< x computable-zero 10))
              ;; doesn't need to be accurate, first case deals with x near 0
              (computable-negate (computable-tanh (computable-negate x))))
             (else

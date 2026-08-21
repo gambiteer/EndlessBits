@@ -198,7 +198,10 @@
                       ((-1)
                        ;; we're sure that (abs x) is > rounding cutoff
                        (* x_p +inf.0))
-                      (else ;; (0)
+                      ((0)
+                       ;; We're rounding a number exactly at the rounding cutoff
+                       (* x_p +inf.0))
+                      (else ;; #f
                        ;; We may be trying to round a number at the rounding cutoff
                        (maybe-warn-infinity)
                        (* x_p +inf.0))))
@@ -213,7 +216,10 @@
                       ((-1)
                        ;; we're sure that (abs x) is below the cutoff
                        (if (negative? x_p) -0.0 +0.0))
-                      (else ;; (0)
+                      ((0)
+                       ;; we're sure it's at the cutoff
+                       (* x_p +0.0))
+                      (else ;; #f
                        (maybe-warn-small)
                        (* x_p +0.0))))
                    (else
@@ -271,8 +277,12 @@
                                     ;; you're sure that (abs x) is > half an epsilon higher
                                     (inexact (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
                                    ((0)
+                                    (choose-simpler-adjacent-exact-double
+                                     exact-inexact-abs-x_p/2^p
+                                     (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
+                                   ((#f)
                                     ;; To precision bits to the right of the binary point,
-                                    ;; (abs x) is halway between two adjacent doubles.
+                                    ;; (abs x) is halfway between two adjacent doubles.
                                     (maybe-warn-half)
                                     (choose-simpler-adjacent-exact-double
                                      exact-inexact-abs-x_p/2^p
@@ -288,7 +298,11 @@
                                        ;; you're sure that abs x is > the round value
                                        ;; so you've correctly rounded already
                                        inexact-abs-x_p/2^p)
-                                      (else ;; (0)
+                                      ((0)
+                                       (choose-simpler-adjacent-exact-double
+                                        exact-inexact-abs-x_p/2^p
+                                        (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
+                                      (else ;; #f
                                        ;; To precision bits to the right of the binary point,
                                        ;; (abs x) is halway between two adjacent doubles.
                                        (maybe-warn-half)

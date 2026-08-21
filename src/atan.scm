@@ -28,14 +28,14 @@
 (define (computable-atan x)
   (cond ((eq? x computable-zero)
          computable-zero)
-        ((positive? (computable-< x computable-zero 10))
+        ((positive-number? (computable-< x computable-zero 10))
          (computable-negate
           (computable-atan (computable-negate x))))
-        ((positive? (computable-< computable-one x 10))
+        ((positive-number? (computable-< computable-one x 10))
          (computable--
           computable-pi/2
           (computable-atan (computable-inverse x))))
-        ((positive? (computable-< computable-2-sqrt-3 x 20))
+        ((positive-number? (computable-< computable-2-sqrt-3 x 20))
          (computable-+
           computable-pi/6
           (computable-atan
