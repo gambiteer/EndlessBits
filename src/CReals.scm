@@ -75,8 +75,9 @@
 		(string-append (substring digit-string 0 (- digit-string-length digits))
                                "."
                                (substring digit-string (- digit-string-length digits) digit-string-length)))))
-      (string-append (if (negative? x_p) "#e-" "#e")
-                     abs-digit-string)))))
+      (string-append (if (negative? x_p) "-" "")
+                     abs-digit-string
+                     "###")))))
 
 (define (CR->inexact x)
   (let ((args (check-args 'CR->inexact (list x))))
