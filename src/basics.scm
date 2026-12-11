@@ -264,7 +264,7 @@
                                                    53))
                                         (expt 2 (- (integer-length (numerator   exact-inexact-abs-x_p/2^p))
                                                    (integer-length (denominator exact-inexact-abs-x_p/2^p))
-                                                   (if (= (numerator exact-inexact-abs-x_p/2^p) 1)
+                                                   (if (power-of-two? (numerator exact-inexact-abs-x_p/2^p))
                                                        ;; the lower eps is 1/2 the upper eps
                                                        54
                                                        ;; the lower eps equals the upper eps
