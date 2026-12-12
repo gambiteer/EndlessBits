@@ -189,7 +189,7 @@
                               +0.)))
                        ((or (flinfinite? x_l) (flinfinite? x_h))
                         (maybe-warn-infinity)
-                        (if (flfinite? x_l) x_l x_h))
+                        (if (flfinite? x_h) x_l x_h))
                        (else
                         ;; Both high and low bounds are finite, and we
                         ;; may be trying to round a number halfway between
