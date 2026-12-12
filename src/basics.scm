@@ -147,6 +147,8 @@
                "computable->inexact: May be trying to convert to inexact a computable number exactly at the cutoff to round to infinity; "
                "arbitrarily returning an infinity with the correct sign."))))
 
+    (define nonzero-seen? #f)   ;; once a nonzero (x p) is returned, this contains the value for future reference
+
     (if (<= precision 1075)
         (error "computable->inexact: The precision argument must be at least 1076 bits:" precision))
 
@@ -155,163 +157,69 @@
      ((eq? x computable-one)           1.)
      ((eq? x computable-negative-one) -1.)
      (else
-      (let loop1 ((p 0))
-        (let ((x_p (x p)))
-          (if (<= (abs x_p) 1)
-              (cond
-               ((and (< 1075 p) ;; (expt -1075) is the largest number rounding to zero
-                     (= (abs x_p) 1))
-                ;; we know x rounds to zero, and we know its sign
-                (* 0.0 x_p))
-               ((< precision p)
+      (let loop ((p 64))
+        (let* ((x_p (x p))
+               (x_l (inexact (/ (- x_p 1) (two^p p))))
+               (x_h (inexact (/ (+ x_p 1) (two^p p)))))
 
-                ;; Because precision >= 1076 and the previous
-                ;; condition was negative, we know x_p=0
-                ;; We've computed at least precision bits to the right of the
-                ;; binary point, and haven't found any significant bits.
+          (if (not (or nonzero-seen?
+                       (zero? x_p)))
+              ;; we have not yet seen a nonzero result *and*
+              ;; x_p is not zero.  We record the sign in case
+              ;; when it comes time to make a decision after
+              ;; computing many bits, x_p is zero.
+              (if (positive? x_p)
+                  (set! nonzero-seen? +1.)
+                  (set! nonzero-seen? -1.)))
 
-                ;; We warn and arbitrarily return +0.
+          ;; (/ (- x_p 1) (two^p p)) < x < (/ (+ x_p 1) (two^p p))
+          ;; so if they round to the same inexact (distinguishing -0.
+          ;; and 0.), so does x
+          (cond ((eqv? x_l x_h)
+                 x_l)
+                ((< precision p)
+                 ;; (expt 2 -1076) is half the distance between two closest
+                 ;; floating-point numbers, so the interval (x_l, x_h)
+                 ;; crosses a rounding boundary. (Remember, 1075 < precision.)
+                 (cond ((and (flzero? x_l) (flzero? x_h))
+                        (if nonzero-seen?
+                            (fl* nonzero-seen? 0.)
+                            (begin
+                              (maybe-warn-zero)
+                              +0.)))
+                       ((or (flinfinite? x_l) (flinfinite? x_h))
+                        (maybe-warn-infinity)
+                        (if (flfinite? x_l) x_l x_h))
+                       (else
+                        ;; Both high and low bounds are finite, and we
+                        ;; may be trying to round a number halfway between
+                        ;; two finite floating-point numbers
 
-                (maybe-warn-zero)
-                +0.)
-               (else
-                (loop1 (+ (* 2 p) 1))))
-              (let ((p (+ p 52)))
-                (let* ((x_p
-                        (x p))
-                       (abs-x_p
-                        (abs x_p))
-                       (abs-x_p/2^p
-                        (/ abs-x_p (two^p p)))
-                       (inexact-abs-x_p/2^p            ;; possible answer
-                        (exact->inexact abs-x_p/2^p)))
-                  (cond
-                   ((flinfinite? inexact-abs-x_p/2^p)
-                    (case (computable-< (computable-abs x)
-                                        ;; smallest number that rounds to +inf.0
-                                        (->computable (* (expt 2 1023) (- 2 (* 1/2 (expt 2 -52))))))
-                      ((1)
-                       ;; we're sure that (abs x) is < rounding cutoff
-                       (* (if (negative? x_p) -1.0 +1.0)
-                          ;; largest finite inexact
-                          (inexact (* (expt 2 1023) (- 2 (expt 2 -52))))))
-                      ((-1)
-                       ;; we're sure that (abs x) is > rounding cutoff
-                       (* x_p +inf.0))
-                      ((0)
-                       ;; We're rounding a number exactly at the rounding cutoff
-                       (* x_p +inf.0))
-                      (else ;; #f
-                       ;; We may be trying to round a number at the rounding cutoff
-                       (maybe-warn-infinity)
-                       (* x_p +inf.0))))
-                   ((flzero? inexact-abs-x_p/2^p)
-                    (case (computable-<
-                           ;; smallest positive number that rounds to zero
-                           (->computable (expt 2 -1075))
-                           (computable-abs x))
-                      ((1)
-                       ;; we're sure that (abs x) is above the cutoff
-                       (if (negative? x_p) -5e-324 5e-324))
-                      ((-1)
-                       ;; we're sure that (abs x) is below the cutoff
-                       (if (negative? x_p) -0.0 +0.0))
-                      ((0)
-                       ;; we're sure it's at the cutoff
-                       (* x_p +0.0))
-                      (else ;; #f
-                       (maybe-warn-small)
-                       (* x_p +0.0))))
-                   (else
-                    (let ((abs-result
-                           (let ((exact-inexact-abs-x_p/2^p
-                                  (exact inexact-abs-x_p/2^p))
-                                 (abs-x
-                                  (computable-abs x)))
+                        ;; First we choose the warning
+                        (if (or (flzero? x_l) (flzero? x_h))
+                            (maybe-warn-small)
+                            (maybe-warn-half))
 
-                             (define (choose-simpler-adjacent-exact-double low high)
-                               ;; low and high are both dyadic rationals, i.e,
-                               ;; their denominators are powers of two
-                               (cond ((= (integer-length (denominator low))
-                                         (integer-length (denominator high)))
-                                      ;; both denominators are 1
-                                      (if (< (- (integer-length low)
-                                                (first-set-bit low))
-                                             (- (integer-length high)
-                                                (first-set-bit high)))
-                                          (inexact low)
-                                          (inexact high)))
-                                     ((< (integer-length (denominator low))
-                                         (integer-length (denominator high)))
-                                      (inexact low))
-                                     (else
-                                      (inexact high))))
-
-                             ;; (trace choose-simpler-adjacent-exact-double)
-
-                             (call-with-values
-
-                                 (lambda ()
-                                   (if (<= inexact-abs-x_p/2^p (flexpt 2. -1022.))
-                                       ;; <= smallest positive normal number
-                                       (values
-                                        (expt 2 -1075)
-                                        (expt 2 -1075))
-                                       ;; > smallest positive normal number
-                                       (values
-                                        (expt 2 (- (integer-length (numerator   exact-inexact-abs-x_p/2^p))
-                                                   (integer-length (denominator exact-inexact-abs-x_p/2^p))
-                                                   53))
-                                        (expt 2 (- (integer-length (numerator   exact-inexact-abs-x_p/2^p))
-                                                   (integer-length (denominator exact-inexact-abs-x_p/2^p))
-                                                   (if (power-of-two? (numerator exact-inexact-abs-x_p/2^p))
-                                                       ;; the lower eps is 1/2 the upper eps
-                                                       54
-                                                       ;; the lower eps equals the upper eps
-                                                       53))))))
-
-                               (lambda (high-epsilon low-epsilon)
-                                 (case (computable-< (->computable (+ exact-inexact-abs-x_p/2^p high-epsilon))
-                                                     abs-x)
-                                   ((1)
-                                    ;; you're sure that (abs x) is > half an epsilon higher
-                                    (inexact (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
-                                   ((0)
-                                    (choose-simpler-adjacent-exact-double
-                                     exact-inexact-abs-x_p/2^p
-                                     (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
-                                   ((#f)
-                                    ;; To precision bits to the right of the binary point,
-                                    ;; (abs x) is halfway between two adjacent doubles.
-                                    (maybe-warn-half)
-                                    (choose-simpler-adjacent-exact-double
-                                     exact-inexact-abs-x_p/2^p
-                                     (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
-                                   (else ;; (-1)
-                                    ;; you're sure that (abs x) is < than the upper round point
-                                    (case (computable-< abs-x
-                                                        (->computable (- exact-inexact-abs-x_p/2^p low-epsilon)))
-                                      ((1)
-                                       ;; you're positive that abs-x is less than the round value
-                                       (inexact (- exact-inexact-abs-x_p/2^p (* 2 low-epsilon))))
-                                      ((-1)
-                                       ;; you're sure that abs x is > the round value
-                                       ;; so you've correctly rounded already
-                                       inexact-abs-x_p/2^p)
-                                      ((0)
-                                       (choose-simpler-adjacent-exact-double
-                                        exact-inexact-abs-x_p/2^p
-                                        (+ exact-inexact-abs-x_p/2^p (* 2 high-epsilon))))
-                                      (else ;; #f
-                                       ;; To precision bits to the right of the binary point,
-                                       ;; (abs x) is halway between two adjacent doubles.
-                                       (maybe-warn-half)
-                                       (choose-simpler-adjacent-exact-double
-                                        exact-inexact-abs-x_p/2^p
-                                        (- exact-inexact-abs-x_p/2^p (* 2 low-epsilon))))))))))))
-                      (if (negative? x_p)
-                          (- abs-result)
-                          abs-result))))))))))))))
+                        ;; x_l and x_h are adjacent, round the halfway
+                        ;; point between them
+                        (let ((halfway (/ (+ (exact x_l) (exact x_h))
+                                          2)))
+                          (inexact halfway)))))
+                (else
+                 (let ((L (integer-length (abs x_p))))
+                   (loop (min (+ precision 1)
+                              (cond ((<= L 1)
+                                     ;; we don't have any significant bits
+                                     (* 2 p))
+                                    ((< L 64)
+                                     ;; we have some significant bits, let's
+                                     ;; give it one go-around with 72 bits
+                                     ;; to see whether the number is away
+                                     ;; from a rounding boundary
+                                     (+ p (- 72 L)))
+                                    (else
+                                     ;; punt
+                                     (* 2 p)))))))))))))))
 
 #|
 Let's say that we can know
