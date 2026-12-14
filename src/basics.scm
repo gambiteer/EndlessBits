@@ -147,7 +147,60 @@
                "computable->inexact: May be trying to convert to inexact a computable number exactly at the cutoff to round to infinity; "
                "arbitrarily returning an infinity with the correct sign."))))
 
-    (define nonzero-seen? #f)   ;; once a nonzero (x p) is returned, this contains the value for future reference
+    (define (boundary-between lo hi)
+      ;; lo < hi are flonums (with -0. < +0.).  If they are adjacent, return the
+      ;; rounding boundary between them (an exact rational); otherwise, #f.
+      ;; If a flonum d were between them, (lo+hi)/2 would be closer to d than
+      ;; to lo or hi, so would not round to either of them.
+      (cond ((flinfinite? hi)
+             (and (flfinite? lo)
+                  (= lo 1.7976931348623157e308)
+                  ;; the smallest number that rounds to +inf.0
+                  (* (expt 2 1023) (- 2 (expt 2 -53)))))
+            ((flinfinite? lo)
+             (and (= hi -1.7976931348623157e308)
+                  (- (* (expt 2 1023) (- 2 (expt 2 -53))))))
+            ((and (flnegative? lo) (flpositive? hi))
+             ;; -0. and +0. are between them
+             #f)
+            (else
+             (let* ((halfway (/ (+ (exact lo) (exact hi)) 2))
+                    (rounded (inexact halfway)))
+               (and (or (eqv? rounded lo) (eqv? rounded hi))
+                    halfway)))))
+
+    #|
+    Each $x_p$ tells us that $x$ is in the open interval
+    $$
+    ((x_p-1)/2^p,(x_p+1)/2^p),
+    $$
+    so $x$ is in $(A/2^p,B/2^p)$, the intersection of all these intervals
+    computed so far.  (We keep $A$ and $B$ as integers at the current scale $2^p$.)
+
+    Call a real number a rounding boundary if it is the midpoint of two adjacent
+    flonums, the cutoff $2^{1024}-2^{970}$ for rounding to infinity, its
+    negative, or 0, which separates the numbers that round to -0. from those
+    that round to +0.  Rounding to nearest is monotone, and exact->inexact of an
+    exact rational is correctly rounded, so $x_l$ and $x_h$ below are the
+    correctly rounded values of $A/2^p$ and $B/2^p$.
+
+    If $x_l=x_h$, then all of $[A/2^p,B/2^p]$ rounds to $x_l$, and so does $x$.
+
+    If $x_l<x_h$ are adjacent flonums with the rounding boundary $b$ between
+    them, then every point of $[A/2^p,b)$ rounds to $x_l$ and every point of
+    $(b,B/2^p]$ rounds to $x_h$.  So if $b\geq B/2^p$, $x$ rounds to $x_l$, and if
+    $b\leq A/2^p$, $x$ rounds to $x_h$.  (Because the interval is open, this holds
+    even when $b$ is an endpoint, which itself may round the other way.)
+    Otherwise $b$ is in the open interval, and we need more bits.
+
+    If $x_l$ and $x_h$ are not adjacent, we need more bits.
+
+    Once $p>$ precision $\geq 1076$, the interval has width at most
+    $2^{1-p}<2^{-1075}$, which is less than the distance between consecutive
+    rounding boundaries, so $x_l$ and $x_h$ are equal or adjacent.  If we still
+    can't decide, the open interval contains $b$, $x$ may equal $b$, and we warn
+    and return the rounding of $b$, the halfway point between $x_l$ and $x_h$.
+    |#
 
     (if (<= precision 1075)
         (error "computable->inexact: The precision argument must be at least 1076 bits:" precision))
@@ -157,36 +210,39 @@
      ((eq? x computable-one)           1.)
      ((eq? x computable-negative-one) -1.)
      (else
-      (let loop ((p 64))
+      (let loop ((p 64)
+                 (A #f)     ;; x is in the open interval (A/2^p, B/2^p)
+                 (B #f))
         (let* ((x_p (x p))
-               (x_l (inexact (/ (- x_p 1) (two^p p))))
-               (x_h (inexact (/ (+ x_p 1) (two^p p)))))
+               (A (if A (max A (- x_p 1)) (- x_p 1)))
+               (B (if B (min B (+ x_p 1)) (+ x_p 1)))
+               (2^p (two^p p))
+               (x_l (inexact (/ A 2^p)))
+               (x_h (inexact (/ B 2^p)))
+               ;; if x_l and x_h are adjacent, the rounding boundary between them
+               (b (and (not (eqv? x_l x_h))
+                       (boundary-between x_l x_h))))
 
-          (if (not (or nonzero-seen?
-                       (zero? x_p)))
-              ;; we have not yet seen a nonzero result *and*
-              ;; x_p is not zero.  We record the sign in case
-              ;; when it comes time to make a decision after
-              ;; computing many bits, x_p is zero.
-              (if (positive? x_p)
-                  (set! nonzero-seen? +1.)
-                  (set! nonzero-seen? -1.)))
+          (if (<= B A)
+              (error "computable->inexact: inconsistent approximations; the computable number is not valid at precision" p))
 
-          ;; (/ (- x_p 1) (two^p p)) < x < (/ (+ x_p 1) (two^p p))
-          ;; so if they round to the same inexact (distinguishing -0.
-          ;; and 0.), so does x
           (cond ((eqv? x_l x_h)
+                 ;; all of [A/2^p, B/2^p] rounds to x_l (distinguishing -0. and 0.),
+                 ;; so x does, too
                  x_l)
+                ((and b (<= B (* b 2^p)))
+                 ;; x < B/2^p <= b, so x rounds to x_l
+                 x_l)
+                ((and b (<= (* b 2^p) A))
+                 ;; b <= A/2^p < x, so x rounds to x_h
+                 x_h)
                 ((< precision p)
-                 ;; (expt 2 -1076) is half the distance between two closest
-                 ;; floating-point numbers, so the interval (x_l, x_h)
-                 ;; crosses a rounding boundary. (Remember, 1075 < precision.)
+                 ;; (A/2^p, B/2^p) contains exactly one rounding boundary, b, and x_l
+                 ;; and x_h are the flonums on either side of it. (Remember, 1075 < precision.)
                  (cond ((and (flzero? x_l) (flzero? x_h))
-                        (if nonzero-seen?
-                            (fl* nonzero-seen? 0.)
-                            (begin
-                              (maybe-warn-zero)
-                              +0.)))
+                        ;; b is 0, so x_l is -0. and x_h is +0.
+                        (maybe-warn-zero)
+                        +0.)
                        ((or (flinfinite? x_l) (flinfinite? x_h))
                         (maybe-warn-infinity)
                         (if (flfinite? x_h) x_l x_h))
@@ -206,8 +262,9 @@
                                           2)))
                           (inexact halfway)))))
                 (else
-                 (let ((L (integer-length (abs x_p))))
-                   (loop (min (+ precision 1)
+                 (let* ((L (integer-length (abs x_p)))
+                        (next-p
+                         (min (+ precision 1)
                               (cond ((<= L 1)
                                      ;; we don't have any significant bits
                                      (* 2 p))
@@ -219,7 +276,11 @@
                                      (+ p (- 72 L)))
                                     (else
                                      ;; punt
-                                     (* 2 p)))))))))))))))
+                                     (* 2 p))))))
+                   ;; carry (A, B) over to the new scale 2^next-p
+                   (loop next-p
+                         (arithmetic-shift A (- next-p p))
+                         (arithmetic-shift B (- next-p p)))))))))))))
 
 #|
 Let's say that we can know
