@@ -282,7 +282,7 @@ So we're just going to take $N-1$ terms, which works for $N>3$.
                  (set! k*
                        (k->k* k))
                  (set! number-of-terms
-                       (k*->terms k*))
+                       (k*->terms (+ k* 2)))
                  (set! sum-of-terms
                        (computable-* (if multiply-series-by-x? x computable-one)
                                      (computable-binary-splitting-partial-sum
@@ -291,7 +291,9 @@ So we're just going to take $N-1$ terms, which works for $N>3$.
                                       partial-term
                                       common-factor-ratio)))
                  (set! v*
-                       (sum-of-terms k*))
+                       ;; two guard bits: the partial sum's error (< 1/4) plus the
+                       ;; omitted tail (< 1/4) plus rounding (<= 1/2) is < 1
+                       (NDIV-2^p (sum-of-terms (+ k* 2)) 2))
                  (result k))
                 ((<= k k*)
                  (if (*debug*) (pp (list debug-name found-existing-value: arg: x k*: k* k: k number-of-terms: number-of-terms)))
@@ -306,7 +308,7 @@ So we're just going to take $N-1$ terms, which works for $N>3$.
                         (new-number-of-terms
                          (max
                           number-of-terms
-                          (k*->terms new-k*)))
+                          (k*->terms (+ new-k* 2))))
                         (new-sum-of-terms
                          (computable-+
                           sum-of-terms
@@ -320,7 +322,7 @@ So we're just going to take $N-1$ terms, which works for $N>3$.
                              common-factor-ratio)
                             (common-factor-ratio 0 number-of-terms)))))
                         (new-v*
-                         (new-sum-of-terms new-k*)))
+                         (NDIV-2^p (new-sum-of-terms (+ new-k* 2)) 2)))
                    (set! k* new-k*)
                    (set! v* new-v*)
                    (set! number-of-terms new-number-of-terms)
