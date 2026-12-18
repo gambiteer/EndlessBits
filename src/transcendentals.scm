@@ -277,7 +277,9 @@ So we're just going to take $N-1$ terms, which works for $N>3$.
           (if *strict-testing* (set! k* #f)))
 
         (define (result k)
-          (cond ((not k*)
+          (cond ((not (integer? k))
+                 (and k* (cons k* v*)))
+                 ((not k*)
                  (if (*debug*) (pp (list debug-name new-power-series: arg: x k: k)))
                  (set! k*
                        (k->k* k))

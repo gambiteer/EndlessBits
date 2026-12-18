@@ -4,17 +4,21 @@
 ;;; some special cases
 
 (define computable-one
-  (lambda (n) (arithmetic-shift 1 n)))
+  (computable-memoize
+    (lambda (n) (arithmetic-shift 1 n))))
 
 (define computable-negative-one
-  (lambda (n) (arithmetic-shift -1 n)))
+  (computable-memoize
+    (lambda (n) (arithmetic-shift -1 n))))
 
 (define computable-zero
-  (lambda (n) 0))
+  (computable-memoize
+    (lambda (n) 0)))
 
 (define computable-half
-  (lambda (n)
-    (arithmetic-shift 1 (- n 1))))
+  (computable-memoize
+    (lambda (n)
+      (arithmetic-shift 1 (- n 1)))))
 
 ;;; going from rationals to computable numbers
 
@@ -28,14 +32,16 @@
                  ((1) computable-one)
                  ((-1) computable-negative-one)
                  (else
-                  (lambda (n) (arithmetic-shift r n)))))
+                  (computable-memoize
+                    (lambda (n) (arithmetic-shift r n))))))
               ((power-of-two? (denominator r))
                (let ((num
                       (numerator r))
                      (log_2-den
                       (first-set-bit (denominator r))))
-                 (lambda (n)
-                   (arithmetic-shift num (- n log_2-den)))))
+                 (computable-memoize
+                   (lambda (n)
+                     (arithmetic-shift num (- n log_2-den))))))
               (else
                (computable-memoize
                  (lambda (n)
@@ -50,9 +56,6 @@
                     (denominator r)))))))))
 
 ;;; Some simple functions
-;;; There has to be some trade-off between computation time and space.
-;;; We'll try not to memoize these functions.
-
 ;;; the proofs for the following functions are trivial
 
 (define (computable-negate r)
@@ -153,7 +156,8 @@
          (->computable (- m)))
         ((power-of-two? m)
          (let ((log_2-m (first-set-bit m)))
-           (lambda (n) (x (+ n log_2-m)))))
+           (computable-memoize
+             (lambda (n) (x (+ n log_2-m))))))
         (else
          (let ((p (two^p>=abs_m m)))
            ;; see proof for computable-summation
@@ -173,10 +177,11 @@
          computable-zero)
         ((power-of-two? m)
          (let ((log_2-m (first-set-bit m)))
-           (lambda (k)
-             (if (< k log_2-m)
-                 (arithmetic-shift (x 0) (- k log_2-m))
-                 (x (- k log_2-m))))))
+           (computable-memoize
+             (lambda (k)
+               (if (< k log_2-m)
+                   (arithmetic-shift (x 0) (- k log_2-m))
+                   (x (- k log_2-m)))))))
         (else
          (let ((p (two^p<=abs_m m)))
            (computable-memoize

@@ -80,17 +80,19 @@
            |#
            (let ((result-so-far #f))
              (lambda (k)
-               (let loop ()
-                 (if (and result-so-far
-                          (<= k (car result-so-far)))
-                     (arithmetic-shift  (cdr result-so-far) (- k (car result-so-far)))
-                     ;; Here we need to compute a result with more digits than in result-so-far.
-                     ;; Experiments have shown that adding log_2(k) more digits
-                     ;; speeds algorithms. log_2(k) is about (integer-length k).
-                     (let* ((k* (+ k (integer-length k)))
-                            (result (x k*)))
-                       (set! result-so-far (cons k* result))
-                       (loop)))))))
+               (if (integer? k)
+                   (let loop ()
+                     (if (and result-so-far
+                              (<= k (car result-so-far)))
+                         (arithmetic-shift  (cdr result-so-far) (- k (car result-so-far)))
+                         ;; Here we need to compute a result with more digits than in result-so-far.
+                         ;; Experiments have shown that adding log_2(k) more digits
+                         ;; speeds algorithms. log_2(k) is about (integer-length k).
+                         (let* ((k* (+ k (integer-length k)))
+                                (result (x k*)))
+                           (set! result-so-far (cons k* result))
+                           (loop))))
+                   result-so-far))))
 
          (define (table-memoize x)
            (let ((table (make-table weak-keys: #t
